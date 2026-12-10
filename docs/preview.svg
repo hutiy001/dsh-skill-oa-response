@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="A notice, application file and prior-art documents feed a first-stage analysis that pauses for confirmation, then a second-stage draft producing a response statement and claim replacement pages">
+  <rect x="0" y="0" width="640" height="300" fill="#f7f9fb"/>
+  <rect x="20" y="18" width="600" height="264" rx="12" fill="none" stroke="#d7e1e8" stroke-width="1.5"/>
+
+  <!-- inputs: three documents -->
+  <g fill="#ffffff" stroke="#2f6f8f" stroke-width="2">
+    <rect x="42" y="52" width="86" height="60" rx="8"/>
+    <rect x="42" y="124" width="86" height="60" rx="8"/>
+    <rect x="42" y="196" width="86" height="60" rx="8"/>
+  </g>
+  <g fill="none" stroke="#2f6f8f" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M62 62h16l8 8v20H62Z"/>
+    <path d="M78 62v8h8"/>
+    <path d="M62 134h16l8 8v20H62Z"/>
+    <path d="M78 134v8h8"/>
+    <path d="M62 206h16l8 8v20H62Z"/>
+    <path d="M78 206v8h8"/>
+  </g>
+  <g fill="#c3d4df">
+    <rect x="92" y="72" width="28" height="5" rx="2.5"/>
+    <rect x="92" y="144" width="28" height="5" rx="2.5"/>
+    <rect x="92" y="216" width="28" height="5" rx="2.5"/>
+  </g>
+
+  <!-- stage 1 -->
+  <g stroke="#8aa6b8" stroke-width="2" fill="none" stroke-dasharray="5 4">
+    <path d="M128 82h30v-8h26"/>
+    <path d="M128 154h56"/>
+    <path d="M128 226h30v8h26"/>
+  </g>
+  <g fill="#eef4f8" stroke="#c3d4df" stroke-width="2">
+    <rect x="184" y="46" width="150" height="216" rx="10"/>
+  </g>
+  <g fill="#2f6f8f">
+    <rect x="200" y="62" width="86" height="7" rx="3.5"/>
+    <rect x="200" y="84" width="118" height="5" rx="2.5"/>
+    <rect x="200" y="98" width="118" height="5" rx="2.5"/>
+    <rect x="200" y="112" width="96" height="5" rx="2.5"/>
+    <rect x="200" y="138" width="86" height="7" rx="3.5"/>
+    <rect x="200" y="160" width="118" height="5" rx="2.5"/>
+    <rect x="200" y="174" width="104" height="5" rx="2.5"/>
+    <rect x="200" y="200" width="86" height="7" rx="3.5"/>
+    <rect x="200" y="222" width="118" height="5" rx="2.5"/>
+    <rect x="200" y="236" width="84" height="5" rx="2.5"/>
+  </g>
+  <g fill="#b8552f">
+    <circle cx="316" cy="240" r="3"/>
+  </g>
+
+  <!-- pause marker -->
+  <g stroke="#b8552f" stroke-width="2.2" fill="none" stroke-linecap="round">
+    <path d="M334 154h30"/>
+    <path d="M356 149l6 5-6 5"/>
+  </g>
+  <g fill="#b8552f">
+    <rect x="338" y="128" width="4" height="16" rx="2"/>
+    <rect x="346" y="128" width="4" height="16" rx="2"/>
+  </g>
+
+  <!-- stage 2 -->
+  <g fill="#ffffff" stroke="#2f6f8f" stroke-width="2">
+    <rect x="372" y="86" width="106" height="56" rx="9"/>
+    <rect x="372" y="164" width="106" height="56" rx="9"/>
+  </g>
+  <g fill="none" stroke="#2f6f8f" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M392 96h15l8 8v22h-23Z"/>
+    <path d="M407 96v8h8"/>
+    <path d="M392 174h15l8 8v22h-23Z"/>
+    <path d="M407 174v8h8"/>
+  </g>
+  <g fill="#c3d4df">
+    <rect x="422" y="106" width="42" height="5" rx="2.5"/>
+    <rect x="422" y="118" width="30" height="4" rx="2"/>
+    <rect x="422" y="184" width="42" height="5" rx="2.5"/>
+    <rect x="422" y="196" width="30" height="4" rx="2"/>
+  </g>
+
+  <!-- output: docx -->
+  <g stroke="#2f6f8f" stroke-width="2" fill="none">
+    <path d="M478 114h24v42h24"/>
+    <path d="M478 192h24v-36"/>
+  </g>
+  <g fill="#eef4f8" stroke="#2f6f8f" stroke-width="2">
+    <rect x="528" y="132" width="64" height="60" rx="9"/>
+  </g>
+  <g fill="none" stroke="#2f6f8f" stroke-width="2.4" stroke-linejoin="round">
+    <path d="M544 142h14l7 7v19a2 2 0 0 1-2 2h-19a2 2 0 0 1-2-2v-24a2 2 0 0 1 2-2Z"/>
+    <path d="M558 142v7h7"/>
+  </g>
+  <g fill="#2f6f8f">
+    <rect x="544" y="160" width="30" height="4" rx="2"/>
+    <rect x="544" y="169" width="22" height="4" rx="2"/>
+  </g>
+  <g fill="none" stroke="#b8552f" stroke-width="2.2" stroke-linecap="round">
+    <circle cx="576" cy="182" r="9" fill="#fdf0e8"/>
+    <path d="M572 182l3 3 5-6"/>
+  </g>
+</svg>

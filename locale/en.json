@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OA response skill",
+    "description": "Ships the patent Office Action (OA) response flow as a global skill any agent can load in any session. Triggered by requests to answer an office action, draft a response statement, handle insufficient-disclosure or inventive-step objections, amend claims, or prepare a reexamination. Includes the two-stage flow with a mandatory pause after analysis, mandatory online verification and experience-library lookup, assertion-to-source verbatim tables, the no-new-matter red line, statute and rule lookup (Rules 57/58/50/4/5/6, Guidelines 2.1.3), the pat_check machine gate, and Word delivery rules. The skill body is re-read from assets/ on every load, so editing SKILL.md takes effect immediately without reinstalling.",
+    "detail": "docs/DETAIL.md"
+  }
+}
