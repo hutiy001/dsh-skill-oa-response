@@ -1,8 +1,8 @@
 {
   "name": "dsh-skill-oa-response",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
-  "description": "审查意见答复助理技能：把专利 OA 两阶段答复流程、法条基准与交付规范做成全局技能，任何智能体可加载。",
+  "description": "审查意见答复助理技能：把专利 OA 两阶段答复流程、证据边界、红队对称自检、法条基准与交付规范做成全局技能。",
   "keywords": [
     "dsh",
     "dsh-plugin",
