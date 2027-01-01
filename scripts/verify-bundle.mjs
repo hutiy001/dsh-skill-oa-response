@@ -1,7 +1,7 @@
 // DSH bundle 本地自测：结构、入口、Provider 和模块完整性检查。
 import { readFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const pkgDir = resolve(process.argv[2] ?? '.')
@@ -19,6 +19,12 @@ async function walk(dir, out = []) {
   }
   return out
 }
+function finish() {
+  const width = Math.max(10, ...results.map((row) => row[1].length))
+  console.log(results.map(([status,name,detail]) => status + '  ' + name.padEnd(width) + '  ' + detail).join('\n'))
+  console.log(failed === 0 ? 'RESULT: PASS (' + results.filter((row) => row[0] === 'PASS').length + ' checks)' : 'RESULT: FAIL (' + failed + ' failures)')
+  process.exit(failed === 0 ? 0 : 1)
+}
 
 let manifest
 try {
@@ -28,7 +34,6 @@ try {
   bad('package.json 解析失败', error.message)
   finish()
 }
-
 if (manifest.private === true) bad('package.json private 阻塞发布')
 else ok('package.json 无 private 阻塞')
 const patch = manifest?.dsh?.bundle?.patch
@@ -43,8 +48,8 @@ for (const f of files.filter((item) => item.endsWith('.json'))) {
 for (const f of files.filter((item) => item.endsWith('.svg'))) {
   const raw = await readFile(f, 'utf8')
   const rel = f.slice(pkgDir.length + 1)
-  if (!/<svg[\\s>]/.test(raw) || !/<\\/svg>\\s*$/.test(raw.trim())) bad('SVG 结构不完整', rel)
-  else if (/<script|<foreignObject|<style[\\s>]/i.test(raw)) bad('SVG 含禁用元素', rel)
+  if (!/<svg[\s>]/.test(raw) || !/<\/svg>\s*$/.test(raw.trim())) bad('SVG 结构不完整', rel)
+  else if (/<script|<foreignObject|<style[\s>]/i.test(raw)) bad('SVG 含禁用元素', rel)
   else ok('SVG 结构完整', rel)
 }
 for (const locale of ['zh','en']) {
@@ -57,6 +62,7 @@ for (const locale of ['zh','en']) {
   else bad('locale description 缺失', locale)
   if (typeof data?.meta?.detail === 'string' && !existsSync(join(pkgDir, data.meta.detail))) bad('locale detail 路径不存在', data.meta.detail)
 }
+
 const entry = join(pkgDir, manifest.main ?? 'index.js')
 let mod
 try { mod = await import(pathToFileURL(entry).href); ok('index.js 可 import') }
@@ -65,8 +71,7 @@ catch (error) { bad('index.js import 失败', error.message); finish() }
 if (typeof mod.apply !== 'function') bad('index.js 未导出 apply')
 else {
   const providers = []
-  const warnings = []
-  const ctx = { logger: { warn: (message) => warnings.push(message), info() {}, debug() {}, error() {} }, skills: { registerProvider: (fn) => providers.push(fn) } }
+  const ctx = { logger: { warn() {}, info() {}, debug() {}, error() {} }, skills: { registerProvider: (fn) => providers.push(fn) } }
   try { mod.apply(ctx, {}); ok('apply() 执行', 'providers=' + providers.length) }
   catch (error) { bad('apply() 抛错', error.message) }
   if (providers.length !== 1) bad('Provider 数量异常', String(providers.length))
@@ -85,13 +90,18 @@ else {
   }
   try { mod.apply({ logger: ctx.logger, skills: { registerProvider() {} } }, { assetRoot: 'relative/path' }); bad('相对 assetRoot 未拒绝') }
   catch { ok('相对 assetRoot 被拒绝') }
-  const malformed = ['missing delimiter', '---\\nname: x\\n---\\nbody', '---\\nname: x\\ndescription:  \\n---\\nbody']
+
+  const malformed = [
+    'missing delimiter',
+    ['---','name: x','---','body'].join('\n'),
+    ['---','name: x','description:  ','---','body'].join('\n'),
+  ]
   for (const raw of malformed) {
     try { mod.parseFrontmatter(raw); bad('错误 frontmatter 未拒绝') }
     catch { ok('错误 frontmatter 被拒绝') }
   }
   try {
-    const parsed = mod.parseFrontmatter('---\\nname: x\\ndescription: >-\\n  first line\\n  second line\\n---\\nbody')
+    const parsed = mod.parseFrontmatter(['---','name: x','description: >-','  first line','  second line','---','body'].join('\n'))
     if (parsed.description === 'first line second line' && parsed.content === 'body') ok('块标量 frontmatter 正确解析')
     else bad('块标量 frontmatter 结果错误', JSON.stringify(parsed))
   } catch (error) { bad('块标量 frontmatter 解析失败', error.message) }
@@ -106,11 +116,4 @@ const requiredModules = [
   'assets/oa-response/validation/g6-delivery.md'
 ]
 for (const path of requiredModules) if (existsSync(join(pkgDir, path))) ok('模块存在', path); else bad('模块缺失', path)
-
-function finish() {
-  const width = Math.max(10, ...results.map((row) => row[1].length))
-  console.log(results.map(([status,name,detail]) => status + '  ' + name.padEnd(width) + '  ' + detail).join('\\n'))
-  console.log(failed === 0 ? 'RESULT: PASS (' + results.filter((row) => row[0] === 'PASS').length + ' checks)' : 'RESULT: FAIL (' + failed + ' failures)')
-  process.exit(failed === 0 ? 0 : 1)
-}
 finish()
