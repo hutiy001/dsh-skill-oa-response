@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/evidence.schema.json",
+  "title": "OA Evidence Unit",
+  "type": "object",
+  "required": [
+    "evidence_id",
+    "case_id",
+    "source_file_id",
+    "source_version",
+    "evidence_type",
+    "verification_status"
+  ],
+  "properties": {
+    "evidence_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_file_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "file_hash": {
+      "type": "string"
+    },
+    "document_type": {
+      "type": "string"
+    },
+    "location": {
+      "type": "object",
+      "properties": {
+        "pdf_page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "printed_page": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "paragraph_id": {
+          "type": "string"
+        },
+        "claim_id": {
+          "type": "string"
+        },
+        "figure_id": {
+          "type": "string"
+        },
+        "table_id": {
+          "type": "string"
+        },
+        "region": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "exact_quote": {
+      "type": "string"
+    },
+    "context": {
+      "type": "string"
+    },
+    "extraction_method": {
+      "enum": [
+        "native_text",
+        "ocr",
+        "manual",
+        "visual",
+        "mixed"
+      ]
+    },
+    "verification_status": {
+      "enum": [
+        "pending",
+        "verified",
+        "rejected",
+        "needs_visual_review"
+      ]
+    },
+    "evidence_type": {
+      "enum": [
+        "original_disclosure",
+        "office_action_assertion",
+        "prior_art",
+        "legal_authority",
+        "external_technical",
+        "other"
+      ]
+    },
+    "support_scope": {
+      "type": "string"
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "linked_conclusions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "linked_drafts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true
+}

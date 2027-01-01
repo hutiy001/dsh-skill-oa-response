@@ -1,16 +1,9 @@
 {
   "name": "dsh-skill-oa-response",
-  "version": "1.1.0",
+  "version": "2.1.0",
   "type": "module",
-  "description": "审查意见答复助理技能：把专利 OA 两阶段答复流程、证据边界、红队对称自检、法条基准与交付规范做成全局技能。",
-  "keywords": [
-    "dsh",
-    "dsh-plugin",
-    "dsh-skill",
-    "patent",
-    "office-action",
-    "agent-skill"
-  ],
+  "description": "专利 OA 答复全流程技能：案件状态、证据追溯、法律版本、权利要求分析、独立审查与六道质量闸门。",
+  "keywords": ["dsh", "dsh-plugin", "dsh-skill", "patent", "office-action", "agent-skill"],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -28,23 +21,16 @@
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
-  "files": [
-    "index.js",
-    "cordis.patch.yml",
-    "icon.svg",
-    "locale",
-    "assets",
-    "docs",
-    "scripts",
-    "README.md"
-  ],
+  "files": ["index.js", "cordis.patch.yml", "icon.svg", "locale", "assets", "docs", "scripts", "tests", "README.md"],
   "scripts": {
-    "verify": "node scripts/verify-bundle.mjs ."
+    "verify": "node scripts/verify-bundle.mjs .",
+    "verify:schemas": "node scripts/verify-schemas.mjs",
+    "verify:state": "node scripts/verify-state-machine.mjs",
+    "test": "node --test"
   },
+  "engines": { "node": ">=20" },
   "dsh": {
-    "displayName": "审查意见答复助理技能",
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    }
+    "displayName": "审查意见答复助理",
+    "bundle": { "patch": "./cordis.patch.yml" }
   }
 }

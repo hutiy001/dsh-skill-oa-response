@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/event.schema.json",
+  "title": "OA Case Event",
+  "type": "object",
+  "required": [
+    "event_id",
+    "case_id",
+    "event_type",
+    "timestamp"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string"
+    },
+    "case_id": {
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "CASE_CREATED",
+        "SOURCE_ADDED",
+        "SOURCE_REPLACED",
+        "SOURCE_REMOVED",
+        "OA_UPDATED",
+        "REFERENCE_UPDATED",
+        "CLAIM_AMENDED",
+        "LAW_BASELINE_UPDATED",
+        "EVIDENCE_REVOKED",
+        "STRATEGY_CHANGED",
+        "USER_APPROVED",
+        "DRAFT_RENDERED",
+        "GATE_FAILED",
+        "GATE_PASSED",
+        "DELIVERY_CREATED",
+        "DELIVERED",
+        "CASE_ARCHIVED"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "actor": {
+      "type": "string"
+    },
+    "payload_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "previous_event_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "affected_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "resulting_version": {
+      "type": "string"
+    },
+    "processing_status": {
+      "enum": [
+        "pending",
+        "processed",
+        "failed",
+        "stale"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

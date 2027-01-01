@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/gate-result.schema.json",
+  "title": "OA Gate Result",
+  "type": "object",
+  "required": [
+    "gate_id",
+    "status",
+    "checked_items",
+    "findings",
+    "evidence_refs",
+    "unresolved_risks",
+    "remediation_actions",
+    "artifact_version",
+    "timestamp"
+  ],
+  "properties": {
+    "gate_id": {
+      "enum": [
+        "G1",
+        "G2",
+        "G3",
+        "G4",
+        "G5",
+        "G6"
+      ]
+    },
+    "status": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "BLOCKED",
+        "WAIVED"
+      ]
+    },
+    "checked_items": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unresolved_risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "remediation_actions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reviewer": {
+      "type": "string"
+    },
+    "artifact_version": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "waiver": {
+      "type": "object",
+      "required": [
+        "authorized_by",
+        "reason"
+      ],
+      "properties": {
+        "authorized_by": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "WAIVED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "waiver"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": true
+}

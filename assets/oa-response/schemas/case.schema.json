@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/case.schema.json",
+  "title": "OA Case",
+  "type": "object",
+  "required": [
+    "case_id",
+    "schema_version",
+    "jurisdiction",
+    "current_state",
+    "active_version"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "2.1"
+    },
+    "jurisdiction": {
+      "type": "string",
+      "minLength": 2
+    },
+    "procedure_type": {
+      "type": "string"
+    },
+    "application_number": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "current_state": {
+      "enum": [
+        "CREATED",
+        "INGESTING",
+        "SOURCE_VERIFIED",
+        "ANALYZING",
+        "ANALYSIS_READY",
+        "STRATEGY_PENDING",
+        "DRAFTING",
+        "VALIDATING",
+        "REVISION_REQUIRED",
+        "DELIVERY_READY",
+        "DELIVERED",
+        "BLOCKED",
+        "ARCHIVED"
+      ]
+    },
+    "active_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "legal_baseline_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_files": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "evidence_registry": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "analysis_results": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "strategy": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "drafts": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "gate_results": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "unresolved_risks": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "user_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "event_log": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "additionalProperties": true
+}

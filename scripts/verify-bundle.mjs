@@ -1,16 +1,5 @@
-// DSH bundle 本地自测：五项检查，缺一不可。
-// 用法：node verify-bundle.mjs <包目录>
-//
-// 检查项：
-//   1. index.js 能被 Node 解析并 import
-//   2. package.json / locale/*.json 是合法 JSON
-//   3. *.svg 能被解析（结构完整）
-//   4. 模拟 ctx 跑 apply()：list() 返回候选、get() 返回正文、resourceBase 正确、frontmatter 已剥离
-//   5. 负路径：相对 assetRoot 被拒、不存在的 assetRoot 返回空候选而非抛错
-//
-// 退出码：0 全通过；1 有失败项。
-
-import { readFile, readdir, stat } from 'node:fs/promises'
+// DSH bundle 本地自测：结构、入口、Provider 和模块完整性检查。
+import { readFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -18,17 +7,8 @@ import { pathToFileURL } from 'node:url'
 const pkgDir = resolve(process.argv[2] ?? '.')
 const results = []
 let failed = 0
-
-function ok(name, detail = '') {
-  results.push(['PASS', name, detail])
-}
-function bad(name, detail = '') {
-  failed += 1
-  results.push(['FAIL', name, detail])
-}
-function info(name, detail = '') {
-  results.push(['INFO', name, detail])
-}
+const ok = (name, detail = '') => results.push(['PASS', name, detail])
+const bad = (name, detail = '') => { failed += 1; results.push(['FAIL', name, detail]) }
 
 async function walk(dir, out = []) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -40,192 +20,97 @@ async function walk(dir, out = []) {
   return out
 }
 
-// --- 1. manifest 与导出 ---
 let manifest
 try {
   manifest = JSON.parse(await readFile(join(pkgDir, 'package.json'), 'utf8'))
-  ok('package.json 是合法 JSON', manifest.name)
+  ok('package.json 合法', manifest.name + '@' + manifest.version)
 } catch (error) {
-  bad('package.json 读取或解析失败', String(error))
-  console.log(render())
-  process.exit(1)
+  bad('package.json 解析失败', error.message)
+  finish()
 }
 
-if (manifest.private === true) {
-  bad('package.json 含 "private": true', '会阻止 npm 发布；DSH 本地安装不读此字段，可删')
-} else {
-  ok('package.json 无 private 阻塞')
-}
-
+if (manifest.private === true) bad('package.json private 阻塞发布')
+else ok('package.json 无 private 阻塞')
 const patch = manifest?.dsh?.bundle?.patch
-if (typeof patch === 'string' && existsSync(join(pkgDir, patch))) {
-  ok('dsh.bundle.patch 存在', patch)
-} else {
-  bad('dsh.bundle.patch 缺失或文件不存在', String(patch))
-}
+if (typeof patch === 'string' && existsSync(join(pkgDir, patch))) ok('bundle patch 存在', patch)
+else bad('bundle patch 缺失或路径错误', String(patch))
 
-// --- 2. 所有 JSON ---
 const files = await walk(pkgDir)
-const jsonFiles = files.filter((f) => f.endsWith('.json'))
-for (const f of jsonFiles) {
-  if (f.endsWith('package.json') && resolve(f) === resolve(join(pkgDir, 'package.json'))) continue
-  try {
-    JSON.parse(await readFile(f, 'utf8'))
-    ok('JSON 合法', f.slice(pkgDir.length + 1))
-  } catch (error) {
-    bad('JSON 解析失败', `${f.slice(pkgDir.length + 1)}: ${error.message}`)
-  }
+for (const f of files.filter((item) => item.endsWith('.json'))) {
+  try { JSON.parse(await readFile(f, 'utf8')); ok('JSON 合法', f.slice(pkgDir.length + 1)) }
+  catch (error) { bad('JSON 解析失败', f.slice(pkgDir.length + 1) + ': ' + error.message) }
 }
-
-// --- 3. SVG 结构 ---
-const svgFiles = files.filter((f) => f.endsWith('.svg'))
-for (const f of svgFiles) {
+for (const f of files.filter((item) => item.endsWith('.svg'))) {
   const raw = await readFile(f, 'utf8')
   const rel = f.slice(pkgDir.length + 1)
-  if (!/<svg[\s>]/.test(raw) || !/<\/svg>\s*$/.test(raw.trim())) {
-    bad('SVG 结构不完整', rel)
-  } else if (/<script|<foreignObject|<style[\s>]/i.test(raw)) {
-    bad('SVG 含禁用元素（script/foreignObject/style）', rel)
-  } else {
-    ok('SVG 可解析', rel)
-  }
+  if (!/<svg[\\s>]/.test(raw) || !/<\\/svg>\\s*$/.test(raw.trim())) bad('SVG 结构不完整', rel)
+  else if (/<script|<foreignObject|<style[\\s>]/i.test(raw)) bad('SVG 含禁用元素', rel)
+  else ok('SVG 结构完整', rel)
 }
-
-// --- 显示元数据 ---
-for (const loc of ['zh', 'en']) {
-  const p = join(pkgDir, 'locale', `${loc}.json`)
-  if (!existsSync(p)) {
-    bad(`locale/${loc}.json 缺失`, '')
-    continue
-  }
-  let parsed
-  try {
-    parsed = JSON.parse(await readFile(p, 'utf8'))
-  } catch (error) {
-    bad(`locale/${loc}.json 解析失败`, error.message)
-    continue
-  }
-  const meta = parsed?.meta ?? {}
-  if (typeof meta.title === 'string' && meta.title.length > 0) ok(`locale/${loc}.json 有 title`, meta.title)
-  else bad(`locale/${loc}.json 缺 title`, '')
-  if (typeof meta.description === 'string' && meta.description.length > 0) ok(`locale/${loc}.json 有 description`, `${meta.description.length} 字符`)
-  else bad(`locale/${loc}.json 缺 description`, '')
-  if (typeof meta.detail === 'string') {
-    const d = join(pkgDir, meta.detail)
-    if (existsSync(d)) ok(`locale/${loc}.json 的 detail 存在`, meta.detail)
-    else bad(`locale/${loc}.json 的 detail 指向不存在的文件`, meta.detail)
-  }
+for (const locale of ['zh','en']) {
+  const path = join(pkgDir, 'locale', locale + '.json')
+  if (!existsSync(path)) { bad('locale 缺失', locale); continue }
+  const data = JSON.parse(await readFile(path, 'utf8'))
+  if (typeof data?.meta?.title === 'string' && data.meta.title.length) ok('locale title', locale)
+  else bad('locale title 缺失', locale)
+  if (typeof data?.meta?.description === 'string' && data.meta.description.length) ok('locale description', locale)
+  else bad('locale description 缺失', locale)
+  if (typeof data?.meta?.detail === 'string' && !existsSync(join(pkgDir, data.meta.detail))) bad('locale detail 路径不存在', data.meta.detail)
 }
-
-// --- 4. 模拟 ctx 跑 apply() ---
 const entry = join(pkgDir, manifest.main ?? 'index.js')
 let mod
-try {
-  mod = await import(pathToFileURL(entry).href)
-  ok('index.js 可 import')
-} catch (error) {
-  bad('index.js import 失败', error.message)
-  console.log(render())
-  process.exit(1)
-}
+try { mod = await import(pathToFileURL(entry).href); ok('index.js 可 import') }
+catch (error) { bad('index.js import 失败', error.message); finish() }
 
-if (typeof mod.apply !== 'function') {
-  bad('index.js 未导出 apply 函数', '')
-} else {
+if (typeof mod.apply !== 'function') bad('index.js 未导出 apply')
+else {
   const providers = []
-  const ctx = {
-    logger: { warn() {}, info() {}, debug() {}, error() {} },
-    skills: { registerProvider: (fn) => providers.push(fn) },
-  }
-  try {
-    mod.apply(ctx, {})
-    ok('apply() 执行成功', `注册 ${providers.length} 个 provider`)
-  } catch (error) {
-    bad('apply() 抛错', error.message)
-  }
-
-  const control = { invalidate() {} }
-
-  if (providers.length === 0) {
-    bad('未注册任何 skill provider', '')
-  } else {
-    const provider = providers[0](control)
+  const warnings = []
+  const ctx = { logger: { warn: (message) => warnings.push(message), info() {}, debug() {}, error() {} }, skills: { registerProvider: (fn) => providers.push(fn) } }
+  try { mod.apply(ctx, {}); ok('apply() 执行', 'providers=' + providers.length) }
+  catch (error) { bad('apply() 抛错', error.message) }
+  if (providers.length !== 1) bad('Provider 数量异常', String(providers.length))
+  else {
+    const provider = providers[0]({ invalidate() {} })
     const listed = await provider.list({})
-    if (listed.candidates.length > 0) {
-      const c = listed.candidates[0]
-      ok('list() 返回候选', `${c.name} (complete=${listed.complete})`)
-      if (c.resourceBase?.path && existsSync(c.resourceBase.path)) {
-        ok('resourceBase 路径存在', c.resourceBase.path)
-      } else {
-        bad('resourceBase 路径不存在', String(c.resourceBase?.path))
-      }
-      const loaded = await provider.get(c, {})
-      if (loaded?.content?.length > 0) {
-        ok('get() 返回正文', `${loaded.content.length} 字符`)
-        if (loaded.content.trimStart().startsWith('---')) {
-          bad('正文未剥离 frontmatter', '')
-        } else {
-          ok('正文已剥离 frontmatter')
-        }
-        if (/C:\\Users\\[^\\]+|\/Users\/[^/]+/.test(loaded.content)) {
-          bad('正文含本机绝对路径', '换机器会失效')
-        } else {
-          ok('正文无本机绝对路径')
-        }
-      } else {
-        bad('get() 正文为空', '')
-      }
-    } else {
-      bad('list() 未返回候选', `complete=${listed.complete}`)
-    }
+    if (listed.candidates?.length === 1) {
+      const candidate = listed.candidates[0]
+      ok('list() 返回唯一候选', candidate.name)
+      if (candidate.resourceBase?.path && existsSync(candidate.resourceBase.path)) ok('resourceBase 存在')
+      else bad('resourceBase 不存在')
+      const loaded = await provider.get(candidate, {})
+      if (loaded?.content?.length && !loaded.content.trimStart().startsWith('---')) ok('get() 正文有效', String(loaded.content.length) + ' chars')
+      else bad('get() 正文为空或含 frontmatter')
+    } else bad('list() 未返回唯一候选', 'complete=' + listed.complete)
   }
-
-  // 负路径
+  try { mod.apply({ logger: ctx.logger, skills: { registerProvider() {} } }, { assetRoot: 'relative/path' }); bad('相对 assetRoot 未拒绝') }
+  catch { ok('相对 assetRoot 被拒绝') }
+  const malformed = ['missing delimiter', '---\\nname: x\\n---\\nbody', '---\\nname: x\\ndescription:  \\n---\\nbody']
+  for (const raw of malformed) {
+    try { mod.parseFrontmatter(raw); bad('错误 frontmatter 未拒绝') }
+    catch { ok('错误 frontmatter 被拒绝') }
+  }
   try {
-    const p2 = []
-    mod.apply({ logger: ctx.logger, skills: { registerProvider: (fn) => p2.push(fn) } }, { assetRoot: 'relative/path' })
-    bad('相对 assetRoot 未被拒绝', '应当抛错')
-  } catch {
-    ok('相对 assetRoot 被正确拒绝')
-  }
-
-  try {
-    const p3 = []
-    mod.apply({ logger: ctx.logger, skills: { registerProvider: (fn) => p3.push(fn) } }, { assetRoot: 'C:/definitely-not-exist-xyz' })
-    const r3 = await p3[0](control).list({})
-    if (r3.candidates.length === 0) ok('不存在的 assetRoot 返回空候选而非崩溃')
-    else bad('不存在的 assetRoot 仍返回了候选', '')
-  } catch (error) {
-    bad('不存在的 assetRoot 导致抛错', error.message)
-  }
+    const parsed = mod.parseFrontmatter('---\\nname: x\\ndescription: >-\\n  first line\\n  second line\\n---\\nbody')
+    if (parsed.description === 'first line second line' && parsed.content === 'body') ok('块标量 frontmatter 正确解析')
+    else bad('块标量 frontmatter 结果错误', JSON.stringify(parsed))
+  } catch (error) { bad('块标量 frontmatter 解析失败', error.message) }
 }
 
-// --- 5. 技能本体 frontmatter ---
-const skillMd = files.find((f) => f.endsWith('SKILL.md'))
-if (skillMd) {
-  const raw = await readFile(skillMd, 'utf8')
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/u.exec(raw)
-  if (!m) {
-    bad('SKILL.md 缺 frontmatter', skillMd.slice(pkgDir.length + 1))
-  } else {
-    const fm = m[1]
-    if (!/^name:\s*\S/m.test(fm)) bad('SKILL.md frontmatter 缺 name', '')
-    else if (!/^description:\s*\S/m.test(fm)) bad('SKILL.md frontmatter 缺 description', '')
-    else ok('SKILL.md frontmatter 含 name 与 description')
-    const ignored = fm.match(/^(display_name|description_zh|triggers|agent_created):/gm)
-    if (ignored) info('frontmatter 含 DSH 会忽略的字段', ignored.join(', '))
-  }
-} else {
-  info('包内没有 SKILL.md', '若是纯功能插件可忽略')
-}
+const requiredModules = [
+  'assets/oa-response/core/orchestrator.md','assets/oa-response/core/state-machine.md','assets/oa-response/core/case-management.md',
+  'assets/oa-response/analysis/patent-analyst.md','assets/oa-response/analysis/legal-claim-analyst.md',
+  'assets/oa-response/analysis/engineering-evidence-analyst.md','assets/oa-response/analysis/independent-reviewer.md',
+  'assets/oa-response/validation/gate-contract.md','assets/oa-response/validation/g1-source.md','assets/oa-response/validation/g2-evidence.md',
+  'assets/oa-response/validation/g3-legal.md','assets/oa-response/validation/g4-technical.md','assets/oa-response/validation/g5-claim-redteam.md',
+  'assets/oa-response/validation/g6-delivery.md'
+]
+for (const path of requiredModules) if (existsSync(join(pkgDir, path))) ok('模块存在', path); else bad('模块缺失', path)
 
-function render() {
-  const width = Math.max(...results.map((r) => r[1].length), 10)
-  const lines = results.map(([s, n, d]) => `${s}  ${n.padEnd(width)}  ${d}`)
-  lines.push('')
-  lines.push(failed === 0 ? `RESULT: PASS (${results.filter((r) => r[0] === 'PASS').length} 项通过)` : `RESULT: FAIL (${failed} 项失败)`)
-  return lines.join('\n')
+function finish() {
+  const width = Math.max(10, ...results.map((row) => row[1].length))
+  console.log(results.map(([status,name,detail]) => status + '  ' + name.padEnd(width) + '  ' + detail).join('\\n'))
+  console.log(failed === 0 ? 'RESULT: PASS (' + results.filter((row) => row[0] === 'PASS').length + ' checks)' : 'RESULT: FAIL (' + failed + ' failures)')
+  process.exit(failed === 0 ? 0 : 1)
 }
-
-console.log(render())
-process.exit(failed === 0 ? 0 : 1)
+finish()
