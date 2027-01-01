@@ -34,7 +34,9 @@
         "GATE_PASSED",
         "DELIVERY_CREATED",
         "DELIVERED",
-        "CASE_ARCHIVED"
+        "CASE_ARCHIVED",
+        "CASE_PAUSED",
+        "CASE_RESUMED"
       ]
     },
     "timestamp": {

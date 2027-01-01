@@ -112,6 +112,17 @@
       "items": {
         "type": "object"
       }
+    },
+    "blocked_from_state": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "INGESTING",
+        "ANALYZING",
+        null
+      ]
     }
   },
   "additionalProperties": true

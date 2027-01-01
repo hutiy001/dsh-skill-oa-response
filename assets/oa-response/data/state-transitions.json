@@ -1,0 +1,177 @@
+{
+  "states": [
+    "CREATED",
+    "INGESTING",
+    "SOURCE_VERIFIED",
+    "ANALYZING",
+    "ANALYSIS_READY",
+    "STRATEGY_PENDING",
+    "DRAFTING",
+    "VALIDATING",
+    "REVISION_REQUIRED",
+    "DELIVERY_READY",
+    "DELIVERED",
+    "BLOCKED",
+    "ARCHIVED"
+  ],
+  "transitions": [
+    {
+      "from": "CREATED",
+      "to": "INGESTING",
+      "event": "CASE_CREATED",
+      "guards": [
+        "case_id_assigned"
+      ]
+    },
+    {
+      "from": "INGESTING",
+      "to": "SOURCE_VERIFIED",
+      "event": "SOURCE_VERIFIED",
+      "guards": [
+        "required_sources_checked",
+        "critical_files_readable"
+      ]
+    },
+    {
+      "from": "INGESTING",
+      "to": "BLOCKED",
+      "event": "SOURCE_BLOCKED",
+      "guards": [
+        "blocking_finding_exists"
+      ]
+    },
+    {
+      "from": "BLOCKED",
+      "to": "INGESTING",
+      "event": "CASE_RESUMED",
+      "guards": [
+        "blocked_from_state_is_INGESTING",
+        "blocking_findings_rechecked"
+      ]
+    },
+    {
+      "from": "BLOCKED",
+      "to": "ANALYZING",
+      "event": "CASE_RESUMED",
+      "guards": [
+        "blocked_from_state_is_ANALYZING",
+        "blocking_findings_rechecked"
+      ]
+    },
+    {
+      "from": "SOURCE_VERIFIED",
+      "to": "ANALYZING",
+      "event": "ANALYSIS_STARTED",
+      "guards": [
+        "source_snapshot_locked"
+      ]
+    },
+    {
+      "from": "ANALYZING",
+      "to": "ANALYSIS_READY",
+      "event": "ANALYSIS_COMPLETED",
+      "guards": [
+        "required_analysis_outputs_present",
+        "critical_claims_traceable"
+      ]
+    },
+    {
+      "from": "ANALYZING",
+      "to": "BLOCKED",
+      "event": "ANALYSIS_BLOCKED",
+      "guards": [
+        "blocking_finding_exists"
+      ]
+    },
+    {
+      "from": "ANALYSIS_READY",
+      "to": "STRATEGY_PENDING",
+      "event": "STRATEGY_SUBMITTED",
+      "guards": [
+        "strategy_and_risks_present"
+      ]
+    },
+    {
+      "from": "STRATEGY_PENDING",
+      "to": "ANALYZING",
+      "event": "ANALYSIS_REOPENED",
+      "guards": [
+        "new_analysis_scope_declared"
+      ]
+    },
+    {
+      "from": "STRATEGY_PENDING",
+      "to": "DRAFTING",
+      "event": "USER_APPROVED",
+      "guards": [
+        "approval_matches_strategy_claim_and_evidence_versions"
+      ]
+    },
+    {
+      "from": "DRAFTING",
+      "to": "VALIDATING",
+      "event": "DRAFT_RENDERED",
+      "guards": [
+        "draft_artifacts_versioned"
+      ]
+    },
+    {
+      "from": "VALIDATING",
+      "to": "REVISION_REQUIRED",
+      "event": "GATE_FAILED",
+      "guards": [
+        "finding_has_severity_and_remediation_route"
+      ]
+    },
+    {
+      "from": "REVISION_REQUIRED",
+      "to": "ANALYZING",
+      "event": "ANALYSIS_REVISION",
+      "guards": [
+        "analysis_dependencies_invalidated"
+      ]
+    },
+    {
+      "from": "REVISION_REQUIRED",
+      "to": "DRAFTING",
+      "event": "DRAFT_REVISION",
+      "guards": [
+        "draft_dependencies_invalidated"
+      ]
+    },
+    {
+      "from": "REVISION_REQUIRED",
+      "to": "VALIDATING",
+      "event": "REVISION_READY",
+      "guards": [
+        "remediation_recorded"
+      ]
+    },
+    {
+      "from": "VALIDATING",
+      "to": "DELIVERY_READY",
+      "event": "ALL_GATES_PASSED",
+      "guards": [
+        "g1_to_g6_passed",
+        "no_unresolved_p0_p1",
+        "artifact_versions_consistent"
+      ]
+    },
+    {
+      "from": "DELIVERY_READY",
+      "to": "DELIVERED",
+      "event": "DELIVERY_CREATED",
+      "guards": [
+        "delivery_manifest_created"
+      ]
+    },
+    {
+      "from": "DELIVERED",
+      "to": "ARCHIVED",
+      "event": "CASE_ARCHIVED",
+      "guards": [
+        "archive_manifest_created"
+      ]
+    }
+  ]
+}

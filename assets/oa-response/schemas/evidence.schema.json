@@ -8,6 +8,9 @@
     "case_id",
     "source_file_id",
     "source_version",
+    "location",
+    "exact_quote",
+    "extraction_method",
     "evidence_type",
     "verification_status"
   ],
