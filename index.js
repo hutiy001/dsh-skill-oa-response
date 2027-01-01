@@ -1,11 +1,4 @@
-﻿// 审查意见答复助理技能插件（Host half）
-// 把 SKILL.md 作为 ctx.skills 运行时技能注册，任何智能体/会话/预设都能在技能目录中发现并加载它。
-// 设计要点：
-//  - 技能正文从 assets/<name>/SKILL.md 读取（与 @deepseek-ai/dsh-skill-office 同一做法），
-//    每次加载都重读文件，改 SKILL.md 无需重启、无需改版本号；
-//  - resourceBase 指向 assets/<name>/，技能里引用的相对资源可据此解析；
-//  - 只依赖 Node 内置模块，无第三方依赖、无构建步骤、无网络访问。
-
+// DSH OA Response skill provider.
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,25 +9,39 @@ export const inject = ['skills']
 const SKILL_NAME = 'oa-response'
 const DEFAULT_ASSET_ROOT = fileURLToPath(new URL('./assets/', import.meta.url))
 
-/** 解析 SKILL.md 的 YAML frontmatter，只取 description（支持单行与块标量）。 */
-function parseFrontmatter(raw, path) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(raw)
-  if (m === undefined) throw new Error(`skill-oa-response: ${path} 缺少 YAML frontmatter`)
-  const lines = m[1].split(/\r?\n/)
-  const start = lines.findIndex((line) => /^description:/.test(line))
-  if (start < 0) throw new Error(`skill-oa-response: ${path} 缺少 description`)
-  const inline = lines[start].replace(/^description:\s*/, '').trim()
-  let description = inline
-  if (inline === '' || inline === '>-' || inline === '>' || inline === '|' || inline === '|-') {
-    const body = []
-    for (const line of lines.slice(start + 1)) {
-      if (!/^\s+\S/.test(line)) break
-      body.push(line.trim())
+/** Minimal frontmatter reader for the package's deliberately constrained YAML subset. */
+export function parseFrontmatter(raw, path = 'SKILL.md') {
+  if (typeof raw !== 'string') throw new TypeError('skill-oa-response: skill content must be a string')
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(raw)
+  if (match === null) throw new Error(`skill-oa-response: ${path} 缺少有效 YAML frontmatter`)
+
+  const lines = match[1].split(/\r?\n/u)
+  const descriptionIndex = lines.findIndex((line) => /^description\s*:/u.test(line))
+  if (descriptionIndex < 0) throw new Error(`skill-oa-response: ${path} 缺少 description`)
+
+  const value = lines[descriptionIndex].replace(/^description\s*:\s*/u, '').trim()
+  let description = value
+  if (value === '' || /^(?:>|>-|>\+|\||\|-|\|\+)$/u.test(value)) {
+    const block = []
+    let blockIndent = null
+    for (const line of lines.slice(descriptionIndex + 1)) {
+      if (line.trim() === '') {
+        if (blockIndent !== null) block.push('')
+        continue
+      }
+      const indent = line.match(/^\s*/u)[0].length
+      if (indent === 0) break
+      if (blockIndent === null) blockIndent = indent
+      if (indent < blockIndent) break
+      block.push(line.slice(blockIndent))
     }
-    description = body.join('')
+    description = block.join(value.startsWith('|') ? '\n' : ' ').trim()
+  } else if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    description = value.slice(1, -1)
   }
+
   if (description.length === 0) throw new Error(`skill-oa-response: ${path} 的 description 为空`)
-  return { description, content: raw.slice(m[0].length).trim() }
+  return { description, content: raw.slice(match[0].length).trim() }
 }
 
 function persistentReadFailure(error) {
@@ -74,26 +81,24 @@ export function apply(ctx, config = {}) {
 
   ctx.skills.registerProvider((control) => ({
     name: 'dsh-skill-oa-response',
-    async list(options) {
+    async list(options = {}) {
       const read = await readSkill(options.signal)
       if (read.kind === 'failed') return { candidates: [], complete: read.persistent }
       return {
-        candidates: [
-          {
-            name: SKILL_NAME,
-            description: read.description,
-            invocation: { modelInvocable: true, userInvocable: true },
-            provider: 'dsh-skill-oa-response',
-            source: 'bundled',
-            rank: 600,
-            resourceBase: { kind: 'directory', path: dir.split(sep).join('/') },
-            locator: file,
-          },
-        ],
+        candidates: [{
+          name: SKILL_NAME,
+          description: read.description,
+          invocation: { modelInvocable: true, userInvocable: true },
+          provider: 'dsh-skill-oa-response',
+          source: 'bundled',
+          rank: 600,
+          resourceBase: { kind: 'directory', path: dir.split(sep).join('/') },
+          locator: file,
+        }],
         complete: true,
       }
     },
-    async get(candidate, options) {
+    async get(candidate, options = {}) {
       const { rank: _rank, locator: _locator, ...summary } = candidate
       const read = await readSkill(options.signal)
       if (read.kind === 'failed') {

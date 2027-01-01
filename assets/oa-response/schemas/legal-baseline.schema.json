@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/legal-baseline.schema.json",
+  "title": "Legal Baseline Record",
+  "type": "object",
+  "required": [
+    "legal_baseline_id",
+    "jurisdiction",
+    "procedure_type",
+    "verified_at",
+    "sources"
+  ],
+  "properties": {
+    "legal_baseline_id": {
+      "type": "string"
+    },
+    "jurisdiction": {
+      "type": "string"
+    },
+    "procedure_type": {
+      "type": "string"
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "version"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "issuing_authority": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "effective_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "transition_rule": {
+            "type": "string"
+          },
+          "provisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "official_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "verified_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "verified_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true
+}

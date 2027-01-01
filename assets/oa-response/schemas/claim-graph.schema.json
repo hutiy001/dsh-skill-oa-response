@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/claim-graph.schema.json",
+  "title": "Claim Dependency Graph",
+  "type": "object",
+  "required": [
+    "graph_id",
+    "case_id",
+    "claim_set_version",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "graph_id": {
+      "type": "string"
+    },
+    "case_id": {
+      "type": "string"
+    },
+    "claim_set_version": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "claim_number",
+          "claim_type",
+          "text_version"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "claim_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "claim_type": {
+            "enum": [
+              "independent",
+              "dependent",
+              "unknown"
+            ]
+          },
+          "text_version": {
+            "type": "string"
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "relation"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "depends_on",
+              "references"
+            ]
+          }
+        }
+      }
+    },
+    "parse_status": {
+      "enum": [
+        "verified",
+        "partial",
+        "failed"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

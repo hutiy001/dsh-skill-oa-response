@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/conclusion.schema.json",
+  "title": "OA Analysis Conclusion",
+  "type": "object",
+  "required": [
+    "conclusion_id",
+    "case_id",
+    "conclusion_type",
+    "statement",
+    "verification_status",
+    "version_id"
+  ],
+  "properties": {
+    "conclusion_id": {
+      "type": "string"
+    },
+    "case_id": {
+      "type": "string"
+    },
+    "conclusion_type": {
+      "enum": [
+        "fact",
+        "legal_judgment",
+        "technical_judgment",
+        "inference",
+        "assumption"
+      ]
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contrary_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "verification_status": {
+      "enum": [
+        "verified",
+        "partially_verified",
+        "unverified",
+        "disputed",
+        "blocked"
+      ]
+    },
+    "affected_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "version_id": {
+      "type": "string"
+    },
+    "unresolved_risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/state-transition.schema.json",
+  "title": "State Transition",
+  "type": "object",
+  "required": [
+    "from",
+    "to",
+    "event"
+  ],
+  "properties": {
+    "from": {
+      "type": "string",
+      "enum": [
+        "CREATED",
+        "INGESTING",
+        "SOURCE_VERIFIED",
+        "ANALYZING",
+        "ANALYSIS_READY",
+        "STRATEGY_PENDING",
+        "DRAFTING",
+        "VALIDATING",
+        "REVISION_REQUIRED",
+        "DELIVERY_READY",
+        "DELIVERED",
+        "BLOCKED",
+        "ARCHIVED"
+      ]
+    },
+    "to": {
+      "type": "string",
+      "enum": [
+        "CREATED",
+        "INGESTING",
+        "SOURCE_VERIFIED",
+        "ANALYZING",
+        "ANALYSIS_READY",
+        "STRATEGY_PENDING",
+        "DRAFTING",
+        "VALIDATING",
+        "REVISION_REQUIRED",
+        "DELIVERY_READY",
+        "DELIVERED",
+        "BLOCKED",
+        "ARCHIVED"
+      ]
+    },
+    "event": {
+      "type": "string"
+    },
+    "guard_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

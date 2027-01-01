@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsh.example/oa-response/claim-diff.schema.json",
+  "title": "Claim Diff",
+  "type": "object",
+  "required": [
+    "diff_id",
+    "case_id",
+    "from_version",
+    "to_version",
+    "changes"
+  ],
+  "properties": {
+    "diff_id": {
+      "type": "string"
+    },
+    "case_id": {
+      "type": "string"
+    },
+    "from_version": {
+      "type": "string"
+    },
+    "to_version": {
+      "type": "string"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "change_type"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "change_type": {
+            "enum": [
+              "added",
+              "deleted",
+              "modified",
+              "unchanged"
+            ]
+          },
+          "before_text": {
+            "type": "string"
+          },
+          "after_text": {
+            "type": "string"
+          },
+          "feature_changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "basis_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scope_impact": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}
