@@ -142,7 +142,7 @@ const LAYER_BY_TYPE = {
   deadline_check: 'analysis', claim_diff: 'analysis', claim_graph: 'analysis', amendment_basis: 'analysis',
   clarity_analysis: 'analysis', support_analysis: 'analysis', engineering_findings: 'analysis', evidence_cards: 'analysis',
   test_gaps: 'analysis', strategy: 'strategy', response_draft: 'draft', claim_clean: 'draft', claim_markup: 'draft',
-  validation_report: 'validation', gate_result: 'validation', delivery: 'delivery', law_diff_report: 'analysis',
+  review_findings: 'validation', validation_report: 'validation', gate_result: 'validation', delivery: 'delivery', law_diff_report: 'analysis',
 }
 
 const ANALYSIS_TYPES = ['objection_matrix', 'feature_mapping', 'legal_baseline_record', 'engineering_findings', 'evidence_cards', 'prior_art_assessment']
@@ -1027,7 +1027,7 @@ export class CaseStore {
       if (attempts >= this.maxRetries) throw new OaError('RETRY_EXHAUSTED', `已达最大重试次数 ${this.maxRetries}`)
       const now = this._now()
       const next = clone(state)
-      next.tasks[idx] = { ...task, status: 'PENDING', attempts: attempts + 1, last_error_code: task.error_code || null, error_code: undefined, started_at: now, finished_at: undefined }
+      next.tasks[idx] = { ...task, status: 'PENDING', attempts: attempts + 1, last_error_code: task.error_code || null, error_code: undefined, schema_error: undefined, retryable: undefined, findings: [], started_at: now, finished_at: undefined }
       next.revision += 1
       next.active_version = `v${next.revision}`
       next.updated_at = now
