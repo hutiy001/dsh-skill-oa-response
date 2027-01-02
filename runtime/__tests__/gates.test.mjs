@@ -364,3 +364,37 @@ test('E-07 风险闭环：GATE_FAILED P1 进入修订，风险未复核/未解�
   const delivered = await ev(store, c, 'DELIVERY_CREATED', { artifacts: ['draft-1@v1'], manifest: { artifacts: ['draft-1@v1'], generated_at: new Date().toISOString() } })
   assert.equal(delivered.state.current_state, 'DELIVERED')
 })
+
+// E-08 版本变更后的重新确认（GC-07 / DEF-G-01 回归）：G6 自身历史 STALE 可重跑恢复，
+// 但其他闸门仍 STALE 时 G6 必须继续拒绝。
+test('E-08 版本变更重新确认：G6 自身历史 STALE 不阻塞重跑，其他闸门 STALE 仍拒绝', async () => {
+  const store = new CaseStore(makeRoot())
+  const c = 'E08-2027-0001'
+  await buildGateCase(store, c)
+  // G4 额外引用 strategy-1，使策略版本变更时 G4 也失效
+  await store.recordGate(c, gatePass('G4', ['eng-1@v1', 'ec-1@v1', 'strategy-1@v1']))
+  for (const id of ['G1', 'G2', 'G3', 'G5', 'G6']) await store.recordGate(c, gatePass(id))
+  await ev(store, c, 'ALL_GATES_PASSED')
+  await ev(store, c, 'DELIVERY_CREATED', { manifest: { artifacts: [{ artifact_id: 'draft-1', version_id: 'v1' }] } })
+  // OA 更新：obj-1、strategy-1、draft-1 失效 → G4、G6 STALE
+  const r = await ev(store, c, 'OA_UPDATED', { artifact_id: 'obj-1' })
+  for (const id of ['obj-1', 'strategy-1', 'draft-1']) assert.ok(r.event.affected_artifacts.includes(id), `${id} 应失效`)
+  let st = await store.loadCase(c)
+  assert.equal(st.gate_results.find((g) => g.gate_id === 'G4').status, 'STALE')
+  assert.equal(st.gate_results.find((g) => g.gate_id === 'G6').status, 'STALE')
+  // 重新产出新版本并重新确认
+  await store.putArtifact(c, art('obj-1', 'objection_matrix', 'v2', { dependency_refs: ['src-oa', 'ev-1'] }))
+  await store.putArtifact(c, art('strategy-1', 'strategy', 'v2', { risks: [{ id: 'r1', severity: 'P2', description: '范围风险 v2' }], dependency_refs: ['obj-1'] }))
+  await store.putArtifact(c, art('draft-1', 'response_draft', 'v2', { dependency_refs: ['strategy-1', 'claim-1', 'obj-1'] }))
+  await store.approveStrategy(c, { approved_by: 'user-a', strategy_version: 'v2', claim_set_version: 'v1', evidence_snapshot_version: 'v1' })
+  // negative: 其他闸门 G4 仍 STALE 时 G6 必须拒绝
+  await expectError(store.recordGate(c, gatePass('G6', ['draft-1@v2'])), 'GATE_RULE', 'stale_gate')
+  // G4 以新版本重新 PASS 后，G6 自身的历史 STALE 不再阻塞重跑
+  await store.recordGate(c, gatePass('G4', ['eng-1@v1', 'ec-1@v1', 'strategy-1@v2']))
+  await store.recordGate(c, gatePass('G6', ['draft-1@v2']))
+  st = await store.loadCase(c)
+  const latestG4 = [...st.gate_results].reverse().find((g) => g.gate_id === 'G4')
+  const latestG6 = [...st.gate_results].reverse().find((g) => g.gate_id === 'G6')
+  assert.equal(latestG4.status, 'PASS')
+  assert.equal(latestG6.status, 'PASS')
+})

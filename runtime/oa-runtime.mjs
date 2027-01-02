@@ -1081,7 +1081,9 @@ export class CaseStore {
       case 'G6': {
         const staleArtifacts = currentStaleArtifactIds(state)
         if (staleArtifacts.length) fail('stale_artifact', `存在 STALE 产物: ${staleArtifacts.join(',')}`)
-        const staleGates = currentStaleGateIds(state)
+        // 正在重新记录的 G6 会取代其自身先前的 STALE 结果（版本变更后的重新确认路径），
+        // 因此这里只检查其他闸门是否仍 STALE；G1-G5 必须先以新版本重新 PASS。
+        const staleGates = currentStaleGateIds(state).filter((id) => id !== gate.gate_id)
         if (staleGates.length) fail('stale_gate', `存在 STALE 闸门: ${staleGates.join(',')}`)
         const staleTasks = (state.tasks || []).filter((t) => t.status === 'STALE').map((t) => t.task_id)
         if (staleTasks.length) fail('stale_task', `存在 STALE 任务: ${staleTasks.join(',')}`)
