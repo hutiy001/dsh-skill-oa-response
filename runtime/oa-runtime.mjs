@@ -40,6 +40,16 @@ export const NON_WAIVABLE_ITEMS = Object.freeze([
   'final_document_version_consistency',
 ])
 
+// Artifact types that satisfy the mandatory evidence reference of a gate PASS.
+const GATE_EVIDENCE_TYPES = Object.freeze({
+  G1: ['source_file', 'source_parse'],
+  G2: ['evidence_unit', 'evidence_card', 'evidence_cards', 'evidence_snapshot', 'evidence_package'],
+})
+// Same disclosure levels as oa-roles.mjs OUTPUT_SCHEMAS.engineering_findings.
+const ENGINEERING_DISCLOSURE_LEVELS = Object.freeze(['explicit', 'directly_determinable', 'engineering_inference', 'hypothesis', 'external_general_knowledge'])
+const nonEmptyStr = (v) => typeof v === 'string' && v.trim().length > 0
+const plainObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
 export class OaError extends Error {
   constructor(code, message, details) {
     super(message)
@@ -133,6 +143,20 @@ function bumpVersion(previous, prefix) {
 
 function refId(ref) {
   return String(ref).split('@')[0]
+}
+
+// "Current" staleness: only the latest version of each artifact (and the latest
+// result of each gate) matters. A STALE historical version that has been
+// superseded by a new ACTIVE version must not block delivery forever.
+function currentStaleArtifactIds(state) {
+  const latest = new Map()
+  for (const a of state.artifacts || []) latest.set(a.artifact_id, a)
+  return [...latest.values()].filter((a) => a.status === 'STALE').map((a) => a.artifact_id)
+}
+function currentStaleGateIds(state) {
+  const latest = new Map()
+  for (const g of state.gate_results || []) latest.set(g.gate_id, g)
+  return [...latest.values()].filter((g) => g.status === 'STALE').map((g) => g.gate_id)
 }
 
 const LAYER_BY_TYPE = {
@@ -532,8 +556,8 @@ export class CaseStore {
         return { ok: open.length === 0, reason: `存在未解决 P0/P1 风险: ${open.map((r) => r.id).join(',')}` }
       }
       case 'artifact_versions_consistent': {
-        const staleArtifacts = (state.artifacts || []).filter((a) => a.status === 'STALE').map((a) => a.artifact_id)
-        const staleGates = (state.gate_results || []).filter((g) => g.status === 'STALE').map((g) => g.gate_id)
+        const staleArtifacts = currentStaleArtifactIds(state)
+        const staleGates = currentStaleGateIds(state)
         const ok = staleArtifacts.length === 0 && staleGates.length === 0 && checks.delivery_versions_consistent !== false
         return { ok, reason: ok ? '' : `交付版本不一致或存在 STALE 产物: artifacts=${staleArtifacts.join(',') || '-'} gates=${staleGates.join(',') || '-'}` }
       }
@@ -822,7 +846,7 @@ export class CaseStore {
       if (artifact.artifact_type === 'evidence_snapshot' || artifact.artifact_type === 'evidence_unit') state.versions.evidence_snapshot_version = versionId
       if (ANALYSIS_TYPES.includes(artifact.artifact_type)) state.analysis_results.push({ artifact_id: id, artifact_type: artifact.artifact_type, version_id: versionId, status: 'ACTIVE' })
       if (artifact.artifact_type === 'evidence_unit') {
-        state.evidence_registry.push({ evidence_id: artifact.evidence_id || id, artifact_id: id, version_id: versionId, verification_status: artifact.verification_status || 'pending', status: 'ACTIVE' })
+        state.evidence_registry.push({ evidence_id: artifact.evidence_id || id, artifact_id: id, version_id: versionId, verification_status: artifact.verification_status || artifact.content?.verification_status || 'pending', status: 'ACTIVE' })
       }
       if (DRAFT_TYPES.includes(artifact.artifact_type)) {
         for (const d of state.drafts) if (d.artifact_id === id && d.status === 'ACTIVE') d.status = 'SUPERSEDED'
@@ -887,6 +911,180 @@ export class CaseStore {
 
   // ---------------------------------------------------------------- gates
 
+  _gateRefs(state, refs) {
+    const out = []
+    for (const ref of refs || []) {
+      const text = String(ref)
+      const at = text.indexOf('@')
+      const id = at >= 0 ? text.slice(0, at) : text
+      const version = at >= 0 ? text.slice(at + 1) : null
+      const candidates = (state.artifacts || []).filter((a) => a.artifact_id === id && (!version || a.version_id === version))
+      const meta = (version ? candidates[0] : [...candidates].reverse().find((a) => a.status === 'ACTIVE')) || candidates.at(-1) || null
+      out.push({ ref: text, id, version, meta })
+    }
+    return out
+  }
+
+  async _readArtifactContent(caseDir, meta) {
+    if (!meta || !meta.content_ref) return null
+    try { return JSON.parse(await fsp.readFile(path.join(caseDir, meta.content_ref), 'utf8')) } catch { return null }
+  }
+
+  // Gate-specific substance checks. Shape rules live in recordGate; this method
+  // blocks a PASS whose referenced artifacts do not actually support the gate
+  // (unreadable source, revoked/unverified evidence, unverified legal baseline
+  // or amendment basis, effect-without-data engineering claims, broken claim
+  // graph / open P0-P1 independent review findings, stale or mismatched versions).
+  async _validateGateSubstance(caseDir, state, gate) {
+    if (gate.status !== 'PASS') return
+    const fail = (rule, message) => { throw new OaError('GATE_RULE', `${gate.gate_id} PASS 被拒绝: ${message}`, { gate_id: gate.gate_id, rule }) }
+    const refs = this._gateRefs(state, gate.evidence_refs)
+    const resolved = refs.filter((r) => r.meta)
+    for (const r of resolved) if (r.meta.status !== 'ACTIVE') fail('inactive_ref', `证据引用 ${r.ref} 指向非 ACTIVE 产物 (${r.meta.status})`)
+    const activeArtifacts = (state.artifacts || []).filter((a) => a.status === 'ACTIVE')
+    const readActive = async (type) => {
+      const out = []
+      for (const meta of activeArtifacts.filter((a) => a.artifact_type === type)) out.push({ meta, content: await this._readArtifactContent(caseDir, meta) })
+      return out
+    }
+    const refTypes = new Set(resolved.map((r) => r.meta.artifact_type))
+    const openRisks = (state.unresolved_risks || []).filter((r) => r && r.status !== 'resolved' && (r.blocking === true || ['P0', 'P1'].includes(r.severity)))
+    if (openRisks.length) fail('open_blocking_risk', `存在未解决的 P0/P1 风险: ${openRisks.map((r) => r.id || r.description).join(',')}`)
+    const checkAmendmentBasis = async () => {
+      for (const abm of await readActive('amendment_basis_matrix')) {
+        const entries = abm.content?.entries
+        if (!Array.isArray(entries) || entries.length === 0) fail('amendment_basis_incomplete', `修改依据矩阵 ${abm.meta.artifact_id} 无 entries`)
+        entries.forEach((e, i) => {
+          if (!plainObj(e) || !nonEmptyStr(e.original_basis) || !nonEmptyStr(e.derivation_chain)) fail('amendment_basis_incomplete', `修改依据矩阵 ${abm.meta.artifact_id} entries[${i}] 缺少 original_basis/derivation_chain`)
+          if (e.verification_status !== 'verified') fail('amendment_basis_unverified', `修改依据矩阵 ${abm.meta.artifact_id} entries[${i}] verification_status=${e.verification_status} 未核验`)
+        })
+      }
+    }
+    switch (gate.gate_id) {
+      case 'G1': {
+        if (state.checks?.critical_files_readable !== true) fail('critical_files_readable', '关键文件可读性未确认 (checks.critical_files_readable !== true)')
+        if (!GATE_EVIDENCE_TYPES.G1.some((t) => refTypes.has(t))) fail('source_ref_missing', 'evidence_refs 必须包含 ACTIVE 的原始文件/解析产物 (source_file/source_parse)')
+        break
+      }
+      case 'G2': {
+        if (!GATE_EVIDENCE_TYPES.G2.some((t) => refTypes.has(t))) fail('evidence_ref_missing', 'evidence_refs 必须包含 ACTIVE 的证据产物 (evidence_unit/evidence_cards/evidence_snapshot)')
+        for (const r of resolved.filter((x) => GATE_EVIDENCE_TYPES.G2.includes(x.meta.artifact_type))) {
+          const content = await this._readArtifactContent(caseDir, r.meta)
+          if (content && content.revoked === true) fail('evidence_revoked', `证据 ${r.ref} 已撤回`)
+          if (content && content.verification_status && content.verification_status !== 'verified') fail('evidence_unverified', `证据 ${r.ref} verification_status=${content.verification_status}，未核验`)
+          if (r.meta.artifact_type === 'evidence_unit') {
+            const reg = (state.evidence_registry || []).find((e) => e.artifact_id === r.id && e.version_id === r.meta.version_id)
+            if (!reg || reg.verification_status !== 'verified') fail('evidence_unverified', `证据 ${r.ref} 未核验 (verification_status=${reg ? reg.verification_status : 'missing'})`)
+          }
+        }
+        break
+      }
+      case 'G3': {
+        const baselines = await readActive('legal_baseline_record')
+        if (baselines.length === 0) fail('legal_baseline_missing', '缺少 ACTIVE 的 legal_baseline_record')
+        for (const b of baselines) {
+          if (!plainObj(b.content) || b.content.source_verified !== true) fail('legal_baseline_unverified', `法律基准 ${b.meta.artifact_id} source_verified !== true`)
+          for (const k of ['jurisdiction', 'procedure', 'legal_instrument', 'version', 'effective_date']) if (!nonEmptyStr(b.content?.[k])) fail('legal_baseline_incomplete', `法律基准 ${b.meta.artifact_id} 缺少 ${k}`)
+        }
+        if (!refTypes.has('legal_baseline_record')) fail('legal_baseline_ref_missing', 'evidence_refs 必须引用 ACTIVE 的 legal_baseline_record')
+        await checkAmendmentBasis()
+        break
+      }
+      case 'G4': {
+        const engs = await readActive('engineering_findings')
+        if (engs.length === 0) fail('engineering_missing', '缺少 ACTIVE 的 engineering_findings')
+        if (!refTypes.has('engineering_findings')) fail('engineering_ref_missing', 'evidence_refs 必须引用 ACTIVE 的 engineering_findings')
+        for (const eng of engs) {
+          const findings = eng.content?.findings
+          if (!Array.isArray(findings) || findings.length === 0) fail('engineering_incomplete', `engineering_findings ${eng.meta.artifact_id} 无 findings`)
+          findings.forEach((f, i) => {
+            if (!plainObj(f) || !nonEmptyStr(f.id) || !nonEmptyStr(f.basis)) fail('engineering_incomplete', `engineering_findings ${eng.meta.artifact_id} findings[${i}] 缺少 id/basis`)
+            if (!ENGINEERING_DISCLOSURE_LEVELS.includes(f.disclosure_level)) fail('disclosure_level_invalid', `findings[${i}] disclosure_level=${f.disclosure_level} 非法`)
+            const claimsVerified = f.claimed_effect_verified === true || f.verified_effect === true
+            const hasData = nonEmptyStr(f.test_data) || nonEmptyStr(f.experimental_basis) || nonEmptyStr(f.test_report) || (Array.isArray(f.test_data) && f.test_data.length > 0)
+            if (claimsVerified && !hasData) fail('effect_without_data', `findings[${i}] 把设计目的/推断写成已验证效果但无试验数据 (test_data/experimental_basis)`)
+            if (['engineering_inference', 'hypothesis'].includes(f.disclosure_level) && claimsVerified) fail('effect_without_data', `findings[${i}] disclosure_level=${f.disclosure_level} 却声称已验证效果`)
+            if (f.extrapolated_to_system === true && !nonEmptyStr(f.system_validation) && !nonEmptyStr(f.system_test_data)) fail('extrapolation_without_data', `findings[${i}] 将元件参数外推到整机但无整机验证依据`)
+          })
+        }
+        break
+      }
+      case 'G5': {
+        const diffs = await readActive('claim_diff')
+        const graphs = await readActive('claim_graph')
+        if (diffs.length === 0) fail('claim_diff_missing', '缺少 ACTIVE 的 claim_diff')
+        if (graphs.length === 0) fail('claim_graph_missing', '缺少 ACTIVE 的 claim_graph')
+        if (!refTypes.has('claim_diff')) fail('claim_diff_ref_missing', 'evidence_refs 必须引用 ACTIVE 的 claim_diff')
+        if (!refTypes.has('claim_graph')) fail('claim_graph_ref_missing', 'evidence_refs 必须引用 ACTIVE 的 claim_graph')
+        for (const d of diffs) {
+          const claims = d.content?.claims
+          if (!Array.isArray(claims) || claims.length === 0) fail('claim_diff_incomplete', `claim_diff ${d.meta.artifact_id} 无 claims`)
+          claims.forEach((x, i) => {
+            if (!plainObj(x) || !nonEmptyStr(x.claim_id) || !nonEmptyStr(x.before) || !nonEmptyStr(x.after) || !Array.isArray(x.changes)) fail('claim_diff_incomplete', `claim_diff ${d.meta.artifact_id} claims[${i}] 字段不完整`)
+          })
+        }
+        for (const g of graphs) {
+          const nodes = g.content?.nodes
+          const edges = Array.isArray(g.content?.edges) ? g.content.edges : []
+          if (!Array.isArray(nodes) || nodes.length === 0) fail('claim_graph_incomplete', `claim_graph ${g.meta.artifact_id} 无 nodes`)
+          const ids = new Set(nodes.filter((n) => plainObj(n) && nonEmptyStr(n.claim_id)).map((n) => n.claim_id))
+          if (ids.size !== nodes.length) fail('claim_graph_incomplete', `claim_graph ${g.meta.artifact_id} 存在重复或缺失 claim_id`)
+          const adj = new Map()
+          for (const e of edges) {
+            if (!plainObj(e) || !ids.has(e.from) || !ids.has(e.to)) fail('claim_graph_dangling', `claim_graph ${g.meta.artifact_id} 引用断裂: ${e && e.from}->${e && e.to}`)
+            if (!adj.has(e.from)) adj.set(e.from, [])
+            adj.get(e.from).push(e.to)
+          }
+          const colour = new Map()
+          const hasCycle = (n) => {
+            colour.set(n, 1)
+            for (const m of adj.get(n) || []) {
+              if (colour.get(m) === 1) return true
+              if (!colour.get(m) && hasCycle(m)) return true
+            }
+            colour.set(n, 2)
+            return false
+          }
+          for (const n of ids) if (!colour.get(n) && hasCycle(n)) fail('claim_graph_cycle', `claim_graph ${g.meta.artifact_id} 存在循环引用`)
+        }
+        await checkAmendmentBasis()
+        const reviews = await readActive('review_findings')
+        if (reviews.length === 0) fail('independent_review_missing', '缺少 ACTIVE 的 review_findings（独立审查）')
+        if (!refTypes.has('review_findings')) fail('review_ref_missing', 'evidence_refs 必须引用 ACTIVE 的 review_findings')
+        for (const rv of reviews) {
+          const c = rv.content || {}
+          if (!nonEmptyStr(c.review_id)) fail('review_incomplete', `review_findings ${rv.meta.artifact_id} 缺少 review_id`)
+          if (!['isolated-subagent', 'staged-single-agent'].includes(c.review_independence_mode)) fail('review_mode_invalid', `review_findings ${rv.meta.artifact_id} review_independence_mode 非法`)
+          const open = (Array.isArray(c.findings) ? c.findings : []).filter((f) => plainObj(f) && ['P0', 'P1'].includes(f.severity) && f.status !== 'resolved')
+          if (open.length) fail('review_open_p0_p1', `review_findings ${rv.meta.artifact_id} 存在未处置 P0/P1: ${open.map((f) => f.id || '?').join(',')}`)
+        }
+        break
+      }
+      case 'G6': {
+        const staleArtifacts = currentStaleArtifactIds(state)
+        if (staleArtifacts.length) fail('stale_artifact', `存在 STALE 产物: ${staleArtifacts.join(',')}`)
+        const staleGates = currentStaleGateIds(state)
+        if (staleGates.length) fail('stale_gate', `存在 STALE 闸门: ${staleGates.join(',')}`)
+        const staleTasks = (state.tasks || []).filter((t) => t.status === 'STALE').map((t) => t.task_id)
+        if (staleTasks.length) fail('stale_task', `存在 STALE 任务: ${staleTasks.join(',')}`)
+        const drafts = (state.drafts || []).filter((d) => d.status === 'ACTIVE')
+        if (drafts.length === 0 || drafts.some((d) => !d.version_id)) fail('draft_missing', '缺少 ACTIVE 且已版本化的草稿')
+        for (const d of drafts) {
+          if (!resolved.some((r) => r.meta && r.meta.artifact_id === d.artifact_id && r.meta.version_id === d.version_id)) fail('draft_version_mismatch', `evidence_refs 未引用当前 ACTIVE 草稿 ${d.artifact_id}@${d.version_id}`)
+        }
+        for (const r of resolved.filter((x) => DRAFT_TYPES.includes(x.meta.artifact_type))) {
+          const active = drafts.find((d) => d.artifact_id === r.meta.artifact_id)
+          if (!active || active.version_id !== r.meta.version_id) fail('draft_version_mismatch', `引用了旧版草稿 ${r.ref}，当前 ACTIVE 版本为 ${active ? active.version_id : '无'}`)
+        }
+        const a = state.approval
+        const v = state.versions || {}
+        const approvalOk = a && a.status === 'ACTIVE' && a.strategy_version === v.strategy_version && a.claim_set_version === v.claim_set_version && a.evidence_snapshot_version === v.evidence_snapshot_version
+        if (!approvalOk) fail('approval_inactive', '策略确认缺失、已失效或与当前版本不一致')
+        break
+      }
+    }
+  }
+
   async recordGate(caseId, gate, options = {}) {
     const caseDir = this._caseDir(caseId)
     if (!(await this._exists(caseDir))) throw new OaError('CASE_NOT_FOUND', `案件不存在: ${caseId}`)
@@ -915,6 +1113,7 @@ export class CaseStore {
     try {
       const state = await this._loadValidState(caseDir, caseId)
       if (state.current_state === 'ARCHIVED') throw new OaError('CASE_ARCHIVED', '案件已归档，拒绝写入')
+      await this._validateGateSubstance(caseDir, state, gate)
       const now = this._now()
       const record = {
         ...gate, timestamp,
@@ -931,6 +1130,39 @@ export class CaseStore {
       next.updated_at = now
       await this._commitSnapshot(caseDir, next, null, 'gate')
       await this._appendAudit(caseDir, { action: 'GATE_RECORDED', actor: record.recorded_by, timestamp: now, case_id: caseId, gate_id: gate.gate_id, status: gate.status, artifact_version: gate.artifact_version })
+      return next
+    } finally { await release() }
+  }
+
+  // Resolves an open risk/finding after re-verification. A blocking (P0/P1) risk
+  // requires explicit recheck evidence; without this method a P1 gate failure or
+  // revoked evidence would leave the case permanently unable to deliver.
+  async resolveRisk(caseId, riskId, resolution = {}) {
+    const caseDir = this._caseDir(caseId)
+    if (!(await this._exists(caseDir))) throw new OaError('CASE_NOT_FOUND', `案件不存在: ${caseId}`)
+    if (!nonEmptyStr(riskId)) throw new OaError('BAD_INPUT', 'riskId 必填')
+    if (!plainObj(resolution) || !nonEmptyStr(resolution.resolved_by) || !nonEmptyStr(resolution.resolution)) throw new OaError('BAD_INPUT', 'resolveRisk 需要 resolved_by 与 resolution')
+    const release = await this._acquireLock(caseDir)
+    try {
+      const state = await this._loadValidState(caseDir, caseId)
+      if (state.current_state === 'ARCHIVED') throw new OaError('CASE_ARCHIVED', '案件已归档，拒绝写入')
+      const risk = (state.unresolved_risks || []).find((r) => r && r.id === riskId)
+      if (!risk) throw new OaError('RISK_NOT_FOUND', `风险不存在: ${riskId}`)
+      if (risk.status === 'resolved') throw new OaError('RISK_ALREADY_RESOLVED', `风险已解决: ${riskId}`)
+      const blocking = risk.blocking === true || ['P0', 'P1'].includes(risk.severity)
+      if (blocking && !nonEmptyStr(resolution.recheck_evidence)) throw new OaError('RECHECK_REQUIRED', 'P0/P1 风险必须提供 recheck_evidence（重新核验依据）')
+      const next = clone(state)
+      const target = next.unresolved_risks.find((r) => r && r.id === riskId)
+      target.status = 'resolved'
+      target.resolved_at = this._now()
+      target.resolved_by = resolution.resolved_by
+      target.resolution = resolution.resolution
+      target.recheck_evidence = resolution.recheck_evidence || null
+      next.revision += 1
+      next.active_version = `v${next.revision}`
+      next.updated_at = target.resolved_at
+      await this._commitSnapshot(caseDir, next, null, 'risk')
+      await this._appendAudit(caseDir, { action: 'RISK_RESOLVED', actor: resolution.resolved_by, timestamp: target.resolved_at, case_id: caseId, risk_id: riskId, blocking, resolution: resolution.resolution })
       return next
     } finally { await release() }
   }

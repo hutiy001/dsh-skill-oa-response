@@ -18,21 +18,33 @@ const art = (id, type, version = 'v1', extra = {}) => {
   return { artifact_id: id, artifact_type: type, version_id: version, created_by: 'oa-runtime-evidence', content: { artifact: id, version, ...(content || { seq: ++seq }) }, ...rest }
 }
 const ev = (store, caseId, event_type, payload = {}, actor = 'oa-runtime-evidence') => store.applyEvent(caseId, { event_type, actor, payload })
-const gatePass = (gateId, refs = ['draft-1@v1']) => ({ gate_id: gateId, status: 'PASS', checked_items: [`${gateId}-item`], findings: [], evidence_refs: refs, unresolved_risks: [], remediation_actions: [], artifact_version: refs[0], timestamp: new Date().toISOString() })
+const GATE_REFS = {
+  G1: ['src-oa@v1'],
+  G2: ['ev-1@v1', 'ec-1@v1'],
+  G3: ['lbr-1@v1', 'abm-1@v1'],
+  G4: ['eng-1@v1', 'ec-1@v1'],
+  G5: ['claim-diff-1@v1', 'claim-graph-1@v1', 'review-1@v1', 'abm-1@v1'],
+  G6: ['draft-1@v1'],
+}
+const gatePass = (gateId, refs = GATE_REFS[gateId]) => ({ gate_id: gateId, status: 'PASS', checked_items: [`${gateId}-item`], findings: [], evidence_refs: refs, unresolved_risks: [], remediation_actions: [], artifact_version: refs[0], timestamp: new Date().toISOString() })
 
 async function buildCase(store, caseId, { toDelivery = false } = {}) {
   await store.createCase({ case_id: caseId, jurisdiction: 'CN', procedure_type: 'invention_oa', application_number: 'CN202610000001.0', legal_baseline_id: 'CN-2026' })
   await store.putArtifact(caseId, art('src-oa', 'source_file', 'v1', { content: { filename: 'oa.pdf', sha256: 'sha256-oa-demo' } }))
   await store.putArtifact(caseId, art('src-ref', 'source_file', 'v1', { content: { filename: 'd1.pdf', sha256: 'sha256-d1-demo' } }))
-  await store.putArtifact(caseId, art('ev-1', 'evidence_unit', 'v1', { dependency_refs: ['src-oa'], evidence_id: 'ev-1' }))
+  await store.putArtifact(caseId, art('ev-1', 'evidence_unit', 'v1', { dependency_refs: ['src-oa'], evidence_id: 'ev-1', verification_status: 'verified', content: { evidence_id: 'ev-1', source: 'd1.pdf', paragraph: '0012', verification_status: 'verified' } }))
   await store.putArtifact(caseId, art('oa-1', 'oa_analysis', 'v1', { dependency_refs: ['src-oa', 'ev-1'] }))
   await ev(store, caseId, 'SOURCE_VERIFIED', { checks: { required_sources_checked: true, critical_files_readable: true } })
   await ev(store, caseId, 'ANALYSIS_STARTED', { checks: { source_snapshot_locked: true } })
   await store.putArtifact(caseId, art('obj-1', 'objection_matrix', 'v1', { dependency_refs: ['oa-1'] }))
   await store.putArtifact(caseId, art('fm-1', 'feature_mapping', 'v1', { dependency_refs: ['oa-1'] }))
-  await store.putArtifact(caseId, art('lbr-1', 'legal_baseline_record'))
-  await store.putArtifact(caseId, art('eng-1', 'engineering_findings'))
-  await store.putArtifact(caseId, art('ec-1', 'evidence_cards', 'v1', { dependency_refs: ['ev-1'] }))
+  await store.putArtifact(caseId, art('lbr-1', 'legal_baseline_record', 'v1', { content: { jurisdiction: 'CN', procedure: 'invention_oa', legal_instrument: '专利审查指南', version: '2023', effective_date: '2024-01-20', source_verified: true, clauses: ['第二部分第四章'] } }))
+  await store.putArtifact(caseId, art('eng-1', 'engineering_findings', 'v1', { content: { findings: [{ id: 'EF1', disclosure_level: 'explicit', basis: '原始说明书第 3 段' }] } }))
+  await store.putArtifact(caseId, art('ec-1', 'evidence_cards', 'v1', { dependency_refs: ['ev-1'], content: { cards: [{ evidence_id: 'ev-1', source: 'd1.pdf', public_date: '2020-01-01', read_scope: '段落 0012-0015', proves: '公开 A', does_not_prove: '公开 F1' }] } }))
+  await store.putArtifact(caseId, art('abm-1', 'amendment_basis_matrix', 'v1', { content: { entries: [{ feature_change: 'F1 限定', before: '包括 A', after: '包括 A，A 为…', original_basis: '原始说明书第 3 段', derivation_chain: '原文直接记载', risk: '低', verification_status: 'verified' }] } }))
+  await store.putArtifact(caseId, art('claim-diff-1', 'claim_diff', 'v1', { content: { claims: [{ claim_id: 'C1', before: '包括 A', after: '包括 A，A 为…', changes: ['限定 A'] }] } }))
+  await store.putArtifact(caseId, art('claim-graph-1', 'claim_graph', 'v1', { content: { nodes: [{ claim_id: 'C1', type: 'independent' }, { claim_id: 'C2', type: 'dependent' }], edges: [{ from: 'C2', to: 'C1' }] } }))
+  await store.putArtifact(caseId, art('review-1', 'review_findings', 'v1', { content: { review_id: 'RV-1', review_independence_mode: 'isolated-subagent', findings: [], recheck_conclusion: 'PASS' } }))
   await store.putArtifact(caseId, art('claim-1', 'claim_set', 'v1', { content: { claims: [{ id: 'C1', text: '一种…' }] } }))
   await store.putArtifact(caseId, art('strategy-1', 'strategy', 'v1', { risks: [{ id: 'r1', severity: 'P2', description: '范围风险' }], dependency_refs: ['obj-1'] }))
   await ev(store, caseId, 'ANALYSIS_COMPLETED', { checks: { required_analysis_outputs_present: true, critical_claims_traceable: true } })
