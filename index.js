@@ -41,7 +41,9 @@ export function parseFrontmatter(raw, path = 'SKILL.md') {
   }
 
   if (description.length === 0) throw new Error(`skill-oa-response: ${path} 的 description 为空`)
-  return { description, content: raw.slice(match[0].length).trim() }
+  const content = raw.slice(match[0].length).trim()
+  if (content.length === 0) throw new Error(`skill-oa-response: ${path} 的正文为空`)
+  return { description, content }
 }
 
 function persistentReadFailure(error) {
