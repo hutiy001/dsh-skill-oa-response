@@ -62,6 +62,21 @@ export class OaError extends Error {
 const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/
 const ARTIFACT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/
 const VERSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/
+const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+const SNAPSHOT_REL_RE = /^snapshots\/state-r\d+\.json$/
+
+// Resolves `rel` under `baseDir` and refuses any path that escapes the case
+// directory (path traversal, absolute paths, drive-relative paths).
+function resolveInside(baseDir, rel, label) {
+  if (typeof rel !== 'string' || !rel) throw new OaError('PATH_ESCAPE', `${label} 路径非法`)
+  const base = path.resolve(baseDir)
+  const abs = path.resolve(base, rel)
+  const relative = path.relative(base, abs)
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new OaError('PATH_ESCAPE', `${label} 越出案件目录，拒绝: ${rel}`)
+  }
+  return abs
+}
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -206,7 +221,9 @@ export class CaseStore {
   _now() { return this.clock().toISOString() }
 
   _caseDir(caseId) {
-    if (typeof caseId !== 'string' || !CASE_ID_RE.test(caseId)) throw new OaError('INVALID_CASE_ID', 'case_id 非法：必须匹配 [A-Za-z0-9][A-Za-z0-9._-]{1,63}')
+    if (typeof caseId !== 'string' || !CASE_ID_RE.test(caseId) || caseId.endsWith('.') || WINDOWS_RESERVED_NAME_RE.test(caseId)) {
+      throw new OaError('INVALID_CASE_ID', 'case_id 非法：必须匹配 [A-Za-z0-9][A-Za-z0-9._-]{1,63}，且不得为 Windows 保留名或以点结尾')
+    }
     return path.join(this.rootDir, 'cases', caseId)
   }
 
@@ -256,7 +273,8 @@ export class CaseStore {
   }
 
   async _loadSnapshotFile(caseDir, snapshotRel, caseId, expectedSha) {
-    const abs = path.join(caseDir, snapshotRel)
+    if (typeof snapshotRel !== 'string' || !SNAPSHOT_REL_RE.test(snapshotRel)) throw new OaError('PATH_ESCAPE', `快照路径非法，拒绝: ${snapshotRel}`)
+    const abs = resolveInside(caseDir, snapshotRel, 'snapshot')
     const text = await fsp.readFile(abs, 'utf8')
     const hash = sha256(text)
     if (expectedSha && hash !== expectedSha) throw new OaError('SNAPSHOT_HASH_MISMATCH', `快照哈希不匹配: ${snapshotRel}`)
@@ -868,7 +886,7 @@ export class CaseStore {
     const candidates = state.artifacts.filter((a) => a.artifact_id === artifactId && (!versionId || a.version_id === versionId))
     const meta = versionId ? candidates[0] : [...candidates].reverse().find((a) => a.status === 'ACTIVE')
     if (!meta) throw new OaError('ARTIFACT_NOT_FOUND', `产物不存在: ${artifactId}${versionId ? '@' + versionId : ''}`)
-    const content = JSON.parse(await fsp.readFile(path.join(caseDir, meta.content_ref), 'utf8'))
+    const content = JSON.parse(await fsp.readFile(resolveInside(caseDir, meta.content_ref, 'content_ref'), 'utf8'))
     return { meta, content }
   }
 
@@ -927,7 +945,7 @@ export class CaseStore {
 
   async _readArtifactContent(caseDir, meta) {
     if (!meta || !meta.content_ref) return null
-    try { return JSON.parse(await fsp.readFile(path.join(caseDir, meta.content_ref), 'utf8')) } catch { return null }
+    try { return JSON.parse(await fsp.readFile(resolveInside(caseDir, meta.content_ref, 'content_ref'), 'utf8')) } catch { return null }
   }
 
   // Gate-specific substance checks. Shape rules live in recordGate; this method
