@@ -10,7 +10,7 @@
   "bugs": { "url": "https://github.com/hutiy001/dsh-skill-oa-response/issues" },
   "main": "index.js",
   "exports": { ".": "./index.js", "./cordis.patch.yml": "./cordis.patch.yml", "./icon": "./icon.svg", "./locale/*.json": "./locale/*.json", "./package.json": "./package.json" },
-  "files": ["index.js", "cordis.patch.yml", "icon.svg", "locale", "assets", "docs", "scripts", "tests", "README.md"],
+  "files": ["index.js", "cordis.patch.yml", "icon.svg", "locale", "assets", "docs", "scripts", "runtime", "tests", "README.md"],
   "scripts": { "verify": "node scripts/verify-bundle.mjs .", "verify:schemas": "node scripts/verify-schemas.mjs", "verify:state": "node scripts/verify-state-machine.mjs", "test": "node --test" },
   "engines": { "node": ">=20" },
   "dsh": { "displayName": "审查意见答复助理", "bundle": { "patch": "./cordis.patch.yml" } }
