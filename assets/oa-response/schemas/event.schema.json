@@ -36,7 +36,18 @@
         "DELIVERED",
         "CASE_ARCHIVED",
         "CASE_PAUSED",
-        "CASE_RESUMED"
+        "CASE_RESUMED",
+        "SOURCE_VERIFIED",
+        "SOURCE_BLOCKED",
+        "ANALYSIS_STARTED",
+        "ANALYSIS_COMPLETED",
+        "ANALYSIS_BLOCKED",
+        "STRATEGY_SUBMITTED",
+        "ANALYSIS_REOPENED",
+        "ANALYSIS_REVISION",
+        "DRAFT_REVISION",
+        "REVISION_READY",
+        "ALL_GATES_PASSED"
       ]
     },
     "timestamp": {
